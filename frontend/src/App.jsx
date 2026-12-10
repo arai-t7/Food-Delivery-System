@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ROLE_HOME, ROLE_LABEL, STEPS, api, clearToken, getToken, setToken, tenge, when } from './api'
 import FortuneWheel from './FortuneWheel'
+import { DailyChallenge, FoodQuiz } from './FoodExperiences'
 import { MysteryMeal, RestaurantDashboard, RestaurantFields, SplitBill } from './RestaurantTools'
 
 const AuthContext = createContext(null)
@@ -77,6 +78,8 @@ function Home() {
 
 function Gate({ mode }) {
   const { enter, user, ready } = useAuth()
+  const { state } = useLocation()
+  const returnMenu = /^\d+$/.test(state?.restaurantId) ? `/menu/${state.restaurantId}` : '/menu'
   const navigate = useNavigate()
   const [form, setForm] = useState({
     full_name: '',
@@ -90,8 +93,8 @@ function Gate({ mode }) {
   const [restaurant, setRestaurant] = useState(null)
 
   useEffect(() => {
-    if (ready && user) navigate(ROLE_HOME[user.role], { replace: true })
-  }, [ready, user, navigate])
+    if (ready && user) navigate(user.role === 'client' ? returnMenu : ROLE_HOME[user.role], { replace: true })
+  }, [ready, user, navigate, returnMenu])
 
   function setField(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -105,8 +108,7 @@ function Gate({ mode }) {
       const body = isRegister
         ? (restaurant ? { ...form, restaurant } : form)
         : { email: form.email, password: form.password }
-      const next = await enter(isRegister ? (restaurant ? '/api/auth/register/restaurant' : '/api/auth/register') : '/api/auth/login', body)
-      navigate(ROLE_HOME[next.role], { replace: true })
+      await enter(isRegister ? (restaurant ? '/api/auth/register/restaurant' : '/api/auth/register') : '/api/auth/login', body)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -168,9 +170,9 @@ function Gate({ mode }) {
           </button>
         </form>
         {isRegister ? (
-          <p className="switch">Уже есть аккаунт? <Link to="/login">Войти</Link></p>
+          <p className="switch">Уже есть аккаунт? <Link to="/login" state={state}>Войти</Link></p>
         ) : (
-          <p className="switch">Первый раз? <Link to="/register">Регистрация</Link></p>
+          <p className="switch">Первый раз? <Link to="/register" state={state}>Регистрация</Link></p>
         )}
         {!isRegister && (
           <div className="staff">
@@ -269,6 +271,7 @@ function Slip({ cart, onQty, onCheckout }) {
                 <b>{item.name}</b>
                 <span>{tenge(item.line_total)}</span>
               </div>
+              {item.special && <small className="line-special">{item.special}</small>}
               <div className="qty">
                 <button type="button" onClick={() => onQty(item.id, item.quantity - 1)} aria-label="Меньше">−</button>
                 <span>{item.quantity}</span>
@@ -279,7 +282,7 @@ function Slip({ cart, onQty, onCheckout }) {
         </ul>
       )}
       <p className="slip-total"><span>К оплате</span><b>{tenge(cart.total)}</b></p>
-      {cart.items.length > 0 && <SplitBill total={cart.total} />}
+      {cart.split_enabled && cart.items.length > 0 && <SplitBill total={cart.total} />}
       <form onSubmit={submit}>
         <label>
           Адрес
@@ -334,6 +337,7 @@ function MenuPage({ cartOnly = false }) {
   const [cart, setCart] = useState({ items: [], total: 0, count: 0 })
   const [category, setCategory] = useState(null)
   const [wheelOpen, setWheelOpen] = useState(false)
+  const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -352,14 +356,27 @@ function MenuPage({ cartOnly = false }) {
       })
       .catch((err) => { if (active) setError(err.message) })
     return () => { active = false }
-  }, [cartOnly, restaurantId, user])
+  }, [cartOnly, restaurantId, user, revision])
+
+  const daily = menu.find((dish) => dish.special)
+  useEffect(() => {
+    if (!daily?.special_until) return
+    const remaining = Math.max(0, new Date(daily.special_until).getTime() - Date.now())
+    const timer = setTimeout(() => setRevision((value) => value + 1), remaining + 100)
+    return () => clearTimeout(timer)
+  }, [daily?.special_until])
+
+  function showCategory(name) {
+    setCategory(name)
+    document.getElementById('menu-categories')?.focus()
+  }
 
   const categories = [null, ...[...new Set(menu.map((item) => item.category))].sort((a, b) => a.localeCompare(b, 'ru'))]
   const visible = menu.filter((item) => category === null || item.category === category)
   const inCart = Object.fromEntries(cart.items.map((item) => [item.menu_item_id, item.quantity]))
 
   async function add(id) {
-    if (!user) { navigate('/login'); return }
+    if (!user) { navigate('/login', { state: { restaurantId } }); return }
     setError('')
     try {
       setCart(await api('/api/cart', { method: 'POST', body: JSON.stringify({ menu_item_id: id, quantity: 1 }) }))
@@ -379,7 +396,7 @@ function MenuPage({ cartOnly = false }) {
   }
 
   async function addSet(ids) {
-    if (!user) { navigate('/login'); return false }
+    if (!user) { navigate('/login', { state: { restaurantId } }); return false }
     setError('')
     try {
       setCart(await api('/api/cart/set', { method: 'POST', body: JSON.stringify({ menu_item_ids: ids }) }))
@@ -391,8 +408,13 @@ function MenuPage({ cartOnly = false }) {
   }
 
   async function checkout(body) {
-    const order = await api('/api/orders', { method: 'POST', body: JSON.stringify(body) })
-    navigate(`/orders/${order.id}`)
+    try {
+      const order = await api('/api/orders', { method: 'POST', body: JSON.stringify({ ...body, quote: cart.quote }) })
+      navigate(`/orders/${order.id}`)
+    } catch (err) {
+      setRevision((value) => value + 1)
+      throw err
+    }
   }
 
   return (
@@ -406,10 +428,15 @@ function MenuPage({ cartOnly = false }) {
               Не можете выбрать? Колесо фортуны
             </button>}
           </div>
+          {!cartOnly && daily && <DailyChallenge dish={daily} count={inCart[daily.id] || 0} guest={!user} onAdd={add} />}
+          {!cartOnly && restaurant?.features.quiz_enabled && <FoodQuiz menu={menu} onChoose={showCategory} />}
           {!cartOnly && <MysteryMeal menu={menu} onAdd={addSet} />}
-          {!cartOnly && <div className="cats">
+          {!user && restaurant?.features.split_enabled && menu.length >= 2 && (
+            <a className="split-jump" href="#split-example">Разделить пример чека</a>
+          )}
+          {!cartOnly && <div className="cats" id="menu-categories" tabIndex={-1} aria-label="Категории меню">
             {categories.map((name) => (
-              <button key={name} type="button" className={name === category ? 'on' : ''} onClick={() => setCategory(name)}>
+              <button key={name ?? ''} type="button" aria-pressed={name === category} className={name === category ? 'on' : ''} onClick={() => setCategory(name)}>
                 {name ?? 'Все'}
               </button>
             ))}
@@ -422,6 +449,7 @@ function MenuPage({ cartOnly = false }) {
                 <div>
                   <b>{dish.name}</b>
                   <span>{dish.description}</span>
+                  {dish.special && <span className="line-special">Сегодня · {dish.special}</span>}
                 </div>
                 <strong>{tenge(dish.price)}</strong>
                 <button type="button" onClick={() => add(dish.id)}>
@@ -431,6 +459,16 @@ function MenuPage({ cartOnly = false }) {
             ))}
           </ul>
         </section>
+        {!user && restaurant?.features.split_enabled && menu.length >= 2 && (
+          <aside className="slip split-example" id="split-example" tabIndex={-1}>
+            <header><p>Пример чека</p></header>
+            <ul>{menu.slice(0, 2).map((dish) => (
+              <li key={dish.id}><div><b>{dish.name}</b><span>{tenge(dish.price)}</span></div></li>
+            ))}</ul>
+            <p className="slip-total"><span>Итого</span><b>{tenge(menu[0].price + menu[1].price)}</b></p>
+            <SplitBill total={menu[0].price + menu[1].price} />
+          </aside>
+        )}
         {user && <Slip cart={cart} onQty={setQty} onCheckout={checkout} />}
       </div>
       {wheelOpen && (
@@ -538,7 +576,7 @@ function OrderPage() {
             <ul>
               {order.items.map((item) => (
                 <li key={item.name}>
-                  <span>{item.name} × {item.quantity}</span>
+                  <span>{item.name} × {item.quantity}{item.special && <small className="line-special">{item.special}</small>}</span>
                   <b>{tenge(item.line_total)}</b>
                 </li>
               ))}
@@ -632,7 +670,7 @@ function WorkPage({ role }) {
                       <b>{order.number}</b>
                       <span>{order.customer_name} · {order.customer_phone}</span>
                       <span>{order.address}</span>
-                      <span>{order.items.map((item) => `${item.name} × ${item.quantity}`).join(', ')}</span>
+                      <span>{order.items.map((item) => `${item.name}${item.special ? ` (${item.special})` : ''} × ${item.quantity}`).join(', ')}</span>
                     </div>
                     <em className={`st st-${order.status}`}>{order.status_label}</em>
                     <strong>{tenge(order.total)}</strong>

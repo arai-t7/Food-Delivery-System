@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class RegisterIn(BaseModel):
@@ -31,7 +31,14 @@ class AuthOut(BaseModel):
     user: UserOut
 
 
+QuizProfile = Literal["", "fresh", "comfort", "hearty", "sweet", "refreshing"]
+
+
 class MenuItemOut(BaseModel):
+    quiz_profile: QuizProfile = ""
+    base_price: int
+    special: str = ""
+    special_until: datetime | None = None
     image: str = ""
     kind: str = "other"
     id: int
@@ -52,6 +59,7 @@ class CartQtyIn(BaseModel):
 
 
 class CartLineOut(BaseModel):
+    special: str = ""
     id: int
     menu_item_id: int
     name: str
@@ -61,17 +69,21 @@ class CartLineOut(BaseModel):
 
 
 class CartOut(BaseModel):
+    quote: str
+    split_enabled: bool
     items: list[CartLineOut]
     total: int
     count: int
 
 
 class CheckoutIn(BaseModel):
+    quote: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     address: str = Field(min_length=8, max_length=240)
     comment: str = Field(default="", max_length=400)
 
 
 class OrderItemOut(BaseModel):
+    special: str = ""
     name: str
     price: int
     quantity: int
@@ -108,7 +120,15 @@ class RestaurantIn(BaseModel):
     logo: str = Field(default="", max_length=2048, pattern=r"^(https?://\S+)?$")
 
 
+class FeatureFlags(BaseModel):
+    quiz_enabled: bool
+    challenge_enabled: bool
+    split_enabled: bool
+    model_config = {"from_attributes": True}
+
+
 class RestaurantOut(RestaurantIn):
+    features: FeatureFlags
     id: int
     model_config = {"from_attributes": True}
 
@@ -121,6 +141,7 @@ class CategoryIn(BaseModel):
     model_config = {"str_strip_whitespace": True}
 
     name: str = Field(min_length=1, max_length=80)
+    quiz_profile: QuizProfile = ""
     kind: Literal["other", "drink", "salad", "first", "main"] = "other"
 
 
@@ -141,6 +162,14 @@ class DishIn(BaseModel):
     category_id: int
     image: str = Field(default="", max_length=2048, pattern=r"^(https?://\S+)?$")
     is_available: bool = True
+    challenge_extra: str = Field(default="", max_length=160)
+    challenge_price: int | None = Field(default=None, ge=1, le=100000000)
+
+    @model_validator(mode="after")
+    def check_challenge(self):
+        if self.challenge_price is not None and not self.challenge_extra:
+            raise ValueError("Укажите особенность блюда дня.")
+        return self
 
 
 class DishOut(DishIn):

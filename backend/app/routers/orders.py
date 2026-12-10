@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.deps import get_current_user, require_roles
-from app.models import STATUSES, CartItem, Order, OrderItem, Restaurant, User
-from app.routers.cart import lock_cart
+from app.models import STATUSES, Order, OrderItem, Restaurant, User
+from app.routers.cart import cart_rows, lock_cart
 from app.schemas import CheckoutIn, OrderOut, StatusIn
-from app.serializers import order_payload
+from app.serializers import cart_payload, order_payload
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
@@ -44,20 +44,16 @@ def _load(db: Session, order_id: int) -> Order | None:
 @router.post("", response_model=OrderOut)
 def checkout(body: CheckoutIn, db: Session = Depends(get_db), user: User = Depends(require_roles("client"))):
     lock_cart(db, user.id)
-    rows = list(
-        db.scalars(
-            select(CartItem)
-            .where(CartItem.user_id == user.id)
-            .options(selectinload(CartItem.menu_item))
-        ).all()
-    )
+    rows = cart_rows(db, user.id)
     if not rows:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Чек пустой. Добавьте блюдо.")
 
     restaurants = {row.menu_item.restaurant_id for row in rows}
     if len(restaurants) != 1 or any(not row.menu_item.is_available for row in rows):
         raise HTTPException(409, "Проверьте наличие блюд и выберите один ресторан для заказа.")
-    total = sum(row.menu_item.price * row.quantity for row in rows)
+    cart = cart_payload(db, rows)
+    if body.quote is not None and cart["quote"] != body.quote:
+        raise HTTPException(409, "Чек изменился. Проверьте состав и цену перед подтверждением.")
     order = Order(
         number=uuid4().hex[:20],
         restaurant_id=restaurants.pop(),
@@ -65,18 +61,19 @@ def checkout(body: CheckoutIn, db: Session = Depends(get_db), user: User = Depen
         status="placed",
         address=body.address.strip(),
         comment=body.comment.strip(),
-        total=total,
+        total=cart["total"],
     )
     db.add(order)
     db.flush()
     order.number = f"FC-{1000 + order.id}"
-    for row in rows:
+    for row, item in zip(rows, cart["items"], strict=True):
         db.add(
             OrderItem(
                 order_id=order.id,
                 menu_item_id=row.menu_item_id,
                 name=row.menu_item.name,
-                price=row.menu_item.price,
+                price=item["price"],
+                special=item["special"],
                 quantity=row.quantity,
             )
         )

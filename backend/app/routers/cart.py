@@ -16,7 +16,7 @@ def lock_cart(db: Session, user_id: int):
     db.execute(update(User).where(User.id == user_id).values(id=User.id))
 
 
-def _cart(db: Session, user_id: int) -> list[CartItem]:
+def cart_rows(db: Session, user_id: int) -> list[CartItem]:
     return list(
         db.scalars(
             select(CartItem)
@@ -29,7 +29,7 @@ def _cart(db: Session, user_id: int) -> list[CartItem]:
 
 @router.get("", response_model=CartOut)
 def get_cart(db: Session = Depends(get_db), user: User = Depends(require_roles("client"))):
-    return cart_payload(_cart(db, user.id))
+    return cart_payload(db, cart_rows(db, user.id))
 
 
 @router.post("", response_model=CartOut)
@@ -51,7 +51,7 @@ def add_dishes(db: Session, user: User, quantities: dict[int, int], strict=False
     )).all()
     if len(dishes) != len(quantities):
         raise HTTPException(404, "Одного из блюд сейчас нет в меню.")
-    rows = _cart(db, user.id)
+    rows = cart_rows(db, user.id)
     restaurants = {dish.restaurant_id for dish in dishes}
     restaurants.update(row.menu_item.restaurant_id for row in rows)
     if len(restaurants) != 1:
@@ -67,7 +67,7 @@ def add_dishes(db: Session, user: User, quantities: dict[int, int], strict=False
         else:
             row.quantity = min(20, row.quantity + quantity)
     db.commit()
-    return cart_payload(_cart(db, user.id))
+    return cart_payload(db, cart_rows(db, user.id))
 
 
 @router.patch("/{item_id}", response_model=CartOut)
@@ -86,4 +86,4 @@ def update_qty(
     else:
         row.quantity = body.quantity
     db.commit()
-    return cart_payload(_cart(db, user.id))
+    return cart_payload(db, cart_rows(db, user.id))

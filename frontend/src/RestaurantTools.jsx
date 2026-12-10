@@ -27,11 +27,20 @@ function Fields({ fields, value, onChange }) {
   ))
 }
 
-const blankCategory = { name: '', kind: 'other' }
-const blankDish = { name: '', description: '', image: '', price: '', category_id: '', is_available: true }
+const quizProfiles = {
+  '': 'Не участвует', fresh: 'Лёгкое и свежее', comfort: 'Мягкое и согревающее',
+  hearty: 'Сытное и пряное', sweet: 'К чаю и сладкое', refreshing: 'Освежающее',
+}
+const flags = [
+  ['quiz_enabled', 'Тест по вкусам'], ['challenge_enabled', 'Блюдо дня'], ['split_enabled', 'Разделить счёт'],
+]
+
+const blankCategory = { name: '', kind: 'other', quiz_profile: '' }
+const blankDish = { name: '', description: '', image: '', price: '', category_id: '', is_available: true, challenge_extra: '', challenge_price: null }
 
 export function RestaurantDashboard() {
   const [profile, setProfile] = useState(null)
+  const [features, setFeatures] = useState(null)
   const [categories, setCategories] = useState([])
   const [dishes, setDishes] = useState([])
   const [category, setCategory] = useState(blankCategory)
@@ -43,6 +52,7 @@ export function RestaurantDashboard() {
   useEffect(() => {
     api('/api/restaurants/mine').then(async (restaurant) => {
       setProfile(restaurant)
+      setFeatures(restaurant.features)
       const [nextCategories, nextDishes] = await Promise.all([
         api(`/api/restaurants/${restaurant.id}/categories`), api('/api/restaurants/mine/dishes'),
       ])
@@ -92,6 +102,19 @@ export function RestaurantDashboard() {
             <RestaurantFields value={profile} onChange={setProfile} />
             <button className="action" disabled={busy}>Сохранить профиль</button>
           </form>
+          {features && <form className="feature-settings" onSubmit={(event) => {
+            event.preventDefault()
+            save('/features', 'PUT', features, setFeatures)
+          }}>
+            <h2>Для гостей</h2>
+            {flags.map(([key, label]) => (
+              <label className="flag" key={key}>
+                <input type="checkbox" checked={features[key]} onChange={(event) => setFeatures({ ...features, [key]: event.target.checked })} />
+                {label}
+              </label>
+            ))}
+            <button className="action" disabled={busy}>Сохранить функции</button>
+          </form>}
         </section>
         <section className="slip">
           <h2>Категории</h2>
@@ -105,12 +128,17 @@ export function RestaurantDashboard() {
                 {Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
+            <label>Вкусовой профиль для теста
+              <select value={category.quiz_profile} onChange={(event) => setCategory({ ...category, quiz_profile: event.target.value })}>
+                {Object.entries(quizProfiles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
             <button className="action" disabled={busy}>{category.id ? 'Сохранить категорию' : 'Добавить категорию'}</button>
             {category.id && <button type="button" onClick={() => setCategory(blankCategory)}>Отмена</button>}
           </form>
           <ul>{categories.map((item) => (
             <li key={item.id}>
-              <div><b>{item.name}</b><span>{kinds[item.kind]}</span></div>
+              <div><b>{item.name}</b><span>{kinds[item.kind]}{item.quiz_profile && ` · ${quizProfiles[item.quiz_profile]}`}</span></div>
               <div className="cats">
                 <button type="button" onClick={() => setCategory(item)}>Изменить</button>
                 <button type="button" disabled={busy} onClick={() => save(`/categories/${item.id}`, 'DELETE', undefined, reloadCategories)}>Удалить</button>
@@ -131,14 +159,29 @@ export function RestaurantDashboard() {
                 {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
-            <label><input className="inline-check" type="checkbox" checked={dish.is_available}
+            <fieldset className="challenge-settings">
+              <legend>Блюдо дня</legend>
+              <p>Опишите добавку или особую подачу. Блюда с описанием чередуются каждый день.</p>
+              <label>Особенность блюда
+                <input maxLength={160} placeholder="Например, вторая котлета" value={dish.challenge_extra}
+                  onChange={(event) => setDish({ ...dish, challenge_extra: event.target.value,
+                    challenge_price: event.target.value.trim() ? dish.challenge_price : null })} />
+              </label>
+              <label>Цена в этот день, ₸
+                <input type="number" min="1" max="100000000" placeholder="Обычная цена" disabled={!dish.challenge_extra.trim()}
+                  value={dish.challenge_price ?? ''} onChange={(event) => setDish({ ...dish, challenge_price: event.target.value || null })} />
+              </label>
+            </fieldset>
+            <label className="flag"><input className="inline-check" type="checkbox" checked={dish.is_available}
               onChange={(event) => setDish({ ...dish, is_available: event.target.checked })} /> В наличии</label>
             <button className="action" disabled={busy || !categories.length}>{dish.id ? 'Сохранить блюдо' : 'Добавить блюдо'}</button>
             {dish.id && <button type="button" onClick={() => setDish(blankDish)}>Отмена</button>}
           </form>
           <ul>{dishes.map((item) => (
             <li key={item.id}>
-              <div><b>{item.name}</b><span>{tenge(item.price)} · {item.is_available ? 'В наличии' : 'Нет в наличии'}</span></div>
+              <div className="dish-setting-name"><b>{item.name}</b><span>{tenge(item.price)} · {item.is_available ? 'В наличии' : 'Нет в наличии'}</span>
+                {item.challenge_extra && <span>Блюдо дня · {item.challenge_extra} · {tenge(item.challenge_price ?? item.price)}</span>}
+              </div>
               <div className="cats">
                 <button type="button" onClick={() => setDish(item)}>Изменить</button>
                 <button type="button" disabled={busy} onClick={() => save(`/dishes/${item.id}`, 'DELETE', undefined, reloadDishes)}>Удалить</button>
@@ -154,15 +197,16 @@ export function RestaurantDashboard() {
 export function SplitBill({ total }) {
   const [people, setPeople] = useState('2')
   const count = Number(people)
-  const valid = Number.isSafeInteger(count) && count >= 1
+  const valid = Number.isSafeInteger(count) && count >= 2
   const base = valid ? Math.floor(total / count) : 0
   const extra = valid ? total % count : 0
 
   return (
     <div className="bill-split">
-      <label>Разделить счёт на
-        <input type="number" min="1" value={people} onChange={(event) => setPeople(event.target.value)} />
+      <label>На сколько человек разделить счёт?
+        <input type="number" min="2" step="1" value={people} onChange={(event) => setPeople(event.target.value)} />
       </label>
+      {!valid && <p className="error" role="status">Введите целое число от двух.</p>}
       {valid && <p aria-live="polite">{extra
         ? `${extra} чел. по ${tenge(base + 1)}, ${count - extra} чел. по ${tenge(base)}`
         : `По ${tenge(base)} на человека`}</p>}

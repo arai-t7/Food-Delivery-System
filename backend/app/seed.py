@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Category, MenuItem, Restaurant, User
+from app.models import Category, MenuItem, Restaurant, RestaurantFeatures, User
 from app.security import hash_password
 
 MENU = [
@@ -101,4 +101,31 @@ def seed(db: Session) -> None:
             for dish_name, description, price, tone in dishes:
                 db.add(MenuItem(restaurant_id=demo.id, category_id=category.id, name=dish_name,
                                 description=description, price=price, tone=tone))
+    db.flush()
+    for restaurant in db.scalars(select(Restaurant).where(~Restaurant.features.has())).all():
+        restaurant.features = RestaurantFeatures()
+        if restaurant.id == demo.id and settings.seed_demo and (
+            restaurant.name == "Демо-кухня" or (kitchen and restaurant.owner_id == kitchen.id)
+        ):
+            seed_demo_features(db, restaurant.id)
     db.commit()
+
+
+def seed_demo_features(db: Session, restaurant_id: int):
+    profiles = {"Супы": "comfort", "Салаты": "fresh", "Горячее": "hearty", "Выпечка": "sweet", "Напитки": "refreshing"}
+    categories = db.scalars(select(Category).where(Category.restaurant_id == restaurant_id)).all()
+    for category in categories:
+        category.quiz_profile = profiles.get(category.name, "")
+        if category.name != "Горячее":
+            continue
+        examples = [
+            ("Бургер с говядиной", "Говяжья котлета, томат и маринованный огурец", 2800,
+             "Вторая говяжья котлета без доплаты", None),
+            ("Паста с пармезаном", "Пенне в сливочном соусе", 2600,
+             "Двойная порция пармезана", 2400),
+        ]
+        for name, description, price, extra, offer_price in examples:
+            exists = db.scalar(select(MenuItem.id).where(MenuItem.restaurant_id == restaurant_id, MenuItem.name == name))
+            if exists is None:
+                db.add(MenuItem(restaurant_id=restaurant_id, category_id=category.id, name=name,
+                                description=description, price=price, challenge_extra=extra, challenge_price=offer_price))

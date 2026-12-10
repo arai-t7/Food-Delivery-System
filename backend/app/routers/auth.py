@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models import Restaurant, User
+from app.models import Restaurant, RestaurantFeatures, User
 from app.schemas import AuthOut, LoginIn, RegisterIn, RestaurantIn, RestaurantRegisterIn, UserOut
 from app.security import create_token, hash_password, verify_password
 
@@ -45,7 +45,7 @@ def _register(body: RegisterIn, db: Session, restaurant: RestaurantIn | None = N
     try:
         db.flush()
         if restaurant:
-            db.add(Restaurant(owner_id=user.id, **restaurant.model_dump()))
+            db.add(Restaurant(owner_id=user.id, features=RestaurantFeatures(), **restaurant.model_dump()))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
