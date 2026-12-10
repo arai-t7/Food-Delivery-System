@@ -18,26 +18,19 @@ export async function api(path, options = {}) {
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
 
-  const response = await fetch(path, { ...options, headers })
+  let response
+  try {
+    response = await fetch(path, { ...options, headers })
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new Error('Не удалось подключиться к серверу.')
+  }
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
     const detail = data.detail
     throw new Error(typeof detail === 'string' ? detail : 'Не получилось выполнить запрос')
   }
   return data
-}
-
-export function tenge(value) {
-  return `${new Intl.NumberFormat('ru-KZ').format(value)} ₸`
-}
-
-export function when(iso) {
-  return new Date(iso).toLocaleString('ru-RU', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 export const ROLE_HOME = {

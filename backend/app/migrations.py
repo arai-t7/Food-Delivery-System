@@ -56,3 +56,20 @@ def migrate_legacy(engine):
         conn.exec_driver_sql("ALTER TABLE menu_items ADD COLUMN image TEXT NOT NULL DEFAULT ''")
         if not sqlite:
             conn.exec_driver_sql("ALTER TABLE menu_items ALTER COLUMN restaurant_id SET NOT NULL")
+
+
+def migrate_menu_features(engine):
+    columns = {
+        "categories": {"quiz_profile": "VARCHAR(16) NOT NULL DEFAULT ''"},
+        "menu_items": {
+            "challenge_extra": "VARCHAR(160) NOT NULL DEFAULT ''",
+            "challenge_price": "INTEGER",
+        },
+        "order_items": {"special": "VARCHAR(160) NOT NULL DEFAULT ''"},
+    }
+    with engine.begin() as conn:
+        for table, additions in columns.items():
+            existing = {column["name"] for column in inspect(conn).get_columns(table)}
+            for name, definition in additions.items():
+                if name not in existing:
+                    conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")

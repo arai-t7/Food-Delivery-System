@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import require_roles
 from app.models import CartItem, Category, MenuItem, OrderItem, Restaurant, User
-from app.schemas import CategoryIn, CategoryOut, DishIn, DishOut, RestaurantIn, RestaurantOut
+from app.schemas import CategoryIn, CategoryOut, DishIn, DishOut, FeatureFlags, RestaurantIn, RestaurantOut
 
 router = APIRouter(prefix="/api/restaurants", tags=["restaurants"])
 
@@ -33,6 +33,8 @@ def save_category(db, category, body):
     category.name = body.name
     category.name_key = body.name.casefold()
     category.kind = body.kind
+    if "quiz_profile" in body.model_fields_set:
+        category.quiz_profile = body.quiz_profile
     db.add(category)
     try:
         db.commit()
@@ -60,6 +62,14 @@ def edit_profile(body: RestaurantIn, db: Session = Depends(get_db), restaurant: 
     return restaurant
 
 
+@router.put("/mine/features", response_model=FeatureFlags)
+def edit_features(body: FeatureFlags, db: Session = Depends(get_db), restaurant: Restaurant = Depends(owner_profile)):
+    for key, value in body.model_dump().items():
+        setattr(restaurant.features, key, value)
+    db.commit()
+    return restaurant.features
+
+
 @router.get("/mine/dishes", response_model=list[DishOut])
 def my_dishes(db: Session = Depends(get_db), restaurant: Restaurant = Depends(owner_profile)):
     return db.scalars(select(MenuItem).where(MenuItem.restaurant_id == restaurant.id).order_by(MenuItem.id)).all()
@@ -79,7 +89,7 @@ def edit_dish(dish_id: int, body: DishIn, db: Session = Depends(get_db),
               restaurant: Restaurant = Depends(owner_profile)):
     dish = get_for_restaurant(db, MenuItem, dish_id, restaurant.id)
     get_for_restaurant(db, Category, body.category_id, restaurant.id)
-    for key, value in body.model_dump().items():
+    for key, value in body.model_dump(exclude_unset=True).items():
         setattr(dish, key, value)
     db.commit()
     return dish

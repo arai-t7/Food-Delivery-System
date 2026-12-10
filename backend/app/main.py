@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.routers import auth, cart, menu, orders, restaurants
-from app.migrations import migrate_legacy
+from app.migrations import migrate_legacy, migrate_menu_features
 from app.seed import seed
 
 
@@ -14,6 +14,7 @@ from app.seed import seed
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     migrate_legacy(engine)
+    migrate_menu_features(engine)
     db = SessionLocal()
     try:
         seed(db)

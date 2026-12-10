@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { tenge } from './api'
+import { useLanguage } from './i18n'
 
 const MAX_SLOTS = 10
 const SIZE = 340
@@ -41,7 +41,8 @@ function shorten(text, limit) {
 }
 
 export default function FortuneWheel({ dishes, inCart, onAdd, onClose }) {
-  const [filter, setFilter] = useState('Все')
+  const { t, food, tenge } = useLanguage()
+  const [filter, setFilter] = useState(null)
   const [slots, setSlots] = useState([])
   const [rotation, setRotation] = useState(0)
   const [animate, setAnimate] = useState(false)
@@ -50,9 +51,9 @@ export default function FortuneWheel({ dishes, inCart, onAdd, onClose }) {
   const pending = useRef(null)
   const timers = useRef([])
 
-  const categories = useMemo(() => ['Все', ...new Set(dishes.map((dish) => dish.category))], [dishes])
+  const categories = useMemo(() => [null, ...new Set(dishes.map((dish) => dish.category))], [dishes])
   const pool = useMemo(
-    () => dishes.filter((dish) => filter === 'Все' || dish.category === filter),
+    () => dishes.filter((dish) => filter === null || dish.category === filter),
     [dishes, filter],
   )
 
@@ -116,22 +117,22 @@ export default function FortuneWheel({ dishes, inCart, onAdd, onClose }) {
       >
         <header className="wheel-head">
           <div>
-            <h2 id="wheel-title">Колесо фортуны</h2>
-            <p>Не знаете, что заказать? Крутим — колесо выберет блюдо.</p>
+            <h2 id="wheel-title">{t('Колесо фортуны')}</h2>
+            <p>{t('Не знаете, что заказать? Крутим — колесо выберет блюдо.')}</p>
           </div>
-          <button type="button" className="wheel-close" onClick={onClose} aria-label="Закрыть">×</button>
+          <button type="button" className="wheel-close" onClick={onClose} aria-label={t('Закрыть')}>×</button>
         </header>
 
         <div className="wheel-cats">
           {categories.map((name) => (
             <button
-              key={name}
+              key={name ?? ''}
               type="button"
               className={name === filter ? 'on' : ''}
               disabled={spinning}
               onClick={() => setFilter(name)}
             >
-              {name}
+              {name === null ? t('Все') : food(name)}
             </button>
           ))}
         </div>
@@ -146,7 +147,7 @@ export default function FortuneWheel({ dishes, inCart, onAdd, onClose }) {
               transition: animate ? `transform ${duration}ms cubic-bezier(0.12, 0.6, 0.12, 1)` : 'none',
             }}
             role="img"
-            aria-label="Колесо с блюдами"
+            aria-label={t('Колесо с блюдами')}
           >
             {slots.map((dish, index) => {
               const middle = index * step + step / 2
@@ -162,7 +163,7 @@ export default function FortuneWheel({ dishes, inCart, onAdd, onClose }) {
                     dominantBaseline="middle"
                     className="wheel-label"
                   >
-                    {shorten(dish.name, total > 6 ? 16 : 22)}
+                    {shorten(food(dish.name), total > 6 ? 16 : 22)}
                   </text>
                 </g>
               )
@@ -174,20 +175,20 @@ export default function FortuneWheel({ dishes, inCart, onAdd, onClose }) {
         <div className="wheel-result" aria-live="polite">
           {winner ? (
             <>
-              <p className="wheel-kicker">Колесо выбрало · {winner.category}</p>
-              <h3>{winner.name}</h3>
-              <p className="wheel-desc">{winner.description}</p>
+              <p className="wheel-kicker">{t('Колесо выбрало')} · {food(winner.category)}</p>
+              <h3>{food(winner.name)}</h3>
+              <p className="wheel-desc">{food(winner.description)}</p>
               <p className="wheel-price">{tenge(winner.price)}</p>
               <div className="wheel-actions">
                 <button type="button" className="action" onClick={() => onAdd(winner.id)}>
-                  {inCart[winner.id] ? `В чеке ${inCart[winner.id]} · ещё одну` : 'Добавить в чек'}
+                  {inCart[winner.id] ? t('В чеке {count} · ещё одну', { count: inCart[winner.id] }) : t('Добавить в чек')}
                 </button>
-                <button type="button" className="quiet" onClick={spin}>Крутить ещё</button>
+                <button type="button" className="quiet" onClick={spin}>{t('Крутить ещё')}</button>
               </div>
             </>
           ) : (
             <button type="button" className="action wheel-spin" onClick={spin} disabled={spinning || pool.length === 0}>
-              {spinning ? 'Крутится…' : 'Крутить'}
+              {spinning ? t('Крутится…') : t('Крутить')}
             </button>
           )}
         </div>

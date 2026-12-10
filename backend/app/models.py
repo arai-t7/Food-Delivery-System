@@ -65,6 +65,17 @@ class Restaurant(Base):
     opening_hours: Mapped[str] = mapped_column(String(120))
     logo: Mapped[str] = mapped_column(Text, default="")
 
+    features: Mapped["RestaurantFeatures"] = relationship(lazy="joined")
+
+
+class RestaurantFeatures(Base):
+    __tablename__ = "restaurant_features"
+
+    restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"), primary_key=True)
+    quiz_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    challenge_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    split_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
 
 class Category(Base):
     __tablename__ = "categories"
@@ -75,6 +86,7 @@ class Category(Base):
     restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"))
     name: Mapped[str] = mapped_column(String(80))
     name_key: Mapped[str] = mapped_column(String(240))
+    quiz_profile: Mapped[str] = mapped_column(String(16), default="")
     kind: Mapped[str] = mapped_column(String(12), default="other")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -93,6 +105,8 @@ class MenuItem(Base):
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text, default="")
     price: Mapped[int] = mapped_column(Integer)
+    challenge_extra: Mapped[str] = mapped_column(String(160), default="")
+    challenge_price: Mapped[int | None] = mapped_column(Integer)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True)
     tone: Mapped[str] = mapped_column(String(20), default="clay")
 
@@ -139,5 +153,7 @@ class OrderItem(Base):
     name: Mapped[str] = mapped_column(String(120))
     price: Mapped[int] = mapped_column(Integer)
     quantity: Mapped[int] = mapped_column(Integer)
+
+    special: Mapped[str] = mapped_column(String(160), default="")
 
     order: Mapped[Order] = relationship(back_populates="items")
