@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import Base
 from app.models import MenuItem, Restaurant, User
 from app.routers.cart import add_dishes, get_cart
+from app.routers.menu import catalog_dishes
 from app.routers.orders import checkout, one_order
 from app.schemas import CheckoutIn
 from app.seed import seed
@@ -27,6 +28,16 @@ class FoodExperiencesTest(unittest.TestCase):
                            role="client", password_hash="unused")
         self.db.add(self.client)
         self.db.commit()
+
+    def test_catalog_search_lists_only_available_dishes_with_their_restaurant(self):
+        hidden = self.db.scalar(select(MenuItem).where(MenuItem.name == "Шурпа"))
+        hidden.is_available = False
+        self.db.commit()
+        rows = catalog_dishes(self.db)
+        self.assertNotIn(hidden.id, [row["id"] for row in rows])
+        lagman = next(row for row in rows if row["name"] == "Лагман")
+        self.assertEqual((lagman["restaurant_id"], lagman["category"]), (self.restaurant.id, "Супы"))
+        self.assertIn("лапша", lagman["description"])
 
     def test_rotation_availability_and_settings_survive_restart(self):
         today = date(2026, 12, 10)

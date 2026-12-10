@@ -34,6 +34,14 @@ class AuthOut(BaseModel):
 QuizProfile = Literal["", "fresh", "comfort", "hearty", "sweet", "refreshing"]
 
 
+class CatalogDishOut(BaseModel):
+    id: int
+    restaurant_id: int
+    name: str
+    description: str
+    category: str
+
+
 class MenuItemOut(BaseModel):
     quiz_profile: QuizProfile = ""
     base_price: int

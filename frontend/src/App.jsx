@@ -1,6 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ROLE_HOME, ROLE_LABEL, STEPS, api, clearToken, getToken, setToken, tenge, when } from './api'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ROLE_HOME, ROLE_LABEL, STEPS, api, clearToken, getToken, setToken } from './api'
+import { LanguageSelect } from './LanguageProvider'
+import { useLanguage } from './i18n'
+import FoodSearch from './FoodSearch'
+import { matchesDish, matchesFood, matchesOrder, searchTerms } from './search'
 import FortuneWheel from './FortuneWheel'
 import { DailyChallenge, FoodQuiz } from './FoodExperiences'
 import { MysteryMeal, RestaurantDashboard, RestaurantFields, SplitBill } from './RestaurantTools'
@@ -62,24 +66,28 @@ function AuthProvider({ children }) {
 }
 
 function RequireAuth({ roles, children }) {
+  const { t } = useLanguage()
   const { user, ready } = useAuth()
-  if (!ready) return <p className="wait">Открываем смену…</p>
+  if (!ready) return <p className="wait">{t('Открываем смену…')}</p>
   if (!user) return <Navigate to="/login" replace />
   if (roles && !roles.includes(user.role)) return <Navigate to={ROLE_HOME[user.role]} replace />
   return children
 }
 
 function Home() {
+  const { t } = useLanguage()
   const { user, ready } = useAuth()
-  if (!ready) return <p className="wait">Открываем смену…</p>
+  if (!ready) return <p className="wait">{t('Открываем смену…')}</p>
   if (!user) return <Catalog />
   return <Navigate to={ROLE_HOME[user.role]} replace />
 }
 
 function Gate({ mode }) {
+  const { t } = useLanguage()
   const { enter, user, ready } = useAuth()
   const { state } = useLocation()
-  const returnMenu = /^\d+$/.test(state?.restaurantId) ? `/menu/${state.restaurantId}` : '/menu'
+  const returnSearch = state?.query ? '?' + new URLSearchParams({ q: state.query }) : ''
+  const returnMenu = /^\d+$/.test(state?.restaurantId) ? `/menu/${state.restaurantId}${returnSearch}` : '/menu'
   const navigate = useNavigate()
   const [form, setForm] = useState({
     full_name: '',
@@ -120,63 +128,64 @@ function Gate({ mode }) {
     <main className="gate">
       <section className="story">
         <p className="brand"><Mark /> food CRM</p>
-        <h1>Заказ идёт одним чеком: казан, курьер, дверь.</h1>
+        <h1>{t('Заказ идёт одним чеком: казан, курьер, дверь.')}</h1>
         <p className="lede">
-          Клиент собирает чек и следит, где еда. Кухня, курьер и стол видят тот же номер.
+          {t('Клиент собирает чек и следит, где еда. Кухня, курьер и стол видят тот же номер.')}
         </p>
         <ol className="story-list">
-          <li>Шурпа и лагман</li>
-          <li>Плов, манты, казан-кебаб</li>
-          <li>Самса и чай с чабрецом</li>
+          <li>{t('Шурпа и лагман')}</li>
+          <li>{t('Плов, манты, казан-кебаб')}</li>
+          <li>{t('Самса и чай с чабрецом')}</li>
         </ol>
       </section>
       <section className="gate-form">
-        <h2>{isRegister ? 'Регистрация' : 'Вход'}</h2>
+        <LanguageSelect />
+        <h2>{isRegister ? t('Регистрация') : t('Вход')}</h2>
         <p className="hint">
           {isRegister
-            ? 'Выберите тип аккаунта.'
-            : 'После входа откроется экран вашей роли.'}
+            ? t('Выберите тип аккаунта.')
+            : t('После входа откроется экран вашей роли.')}
         </p>
         <form onSubmit={submit}>
           {isRegister && (
             <>
-              <label>Тип аккаунта
+              <label>{t('Тип аккаунта')}
                 <select value={restaurant ? 'restaurant' : 'client'} onChange={(event) => setRestaurant(event.target.value === 'restaurant' ? {} : null)}>
-                  <option value="client">Клиент</option><option value="restaurant">Ресторан</option>
+                  <option value="client">{t('Клиент')}</option><option value="restaurant">{t('Ресторан')}</option>
                 </select>
               </label>
               <label>
-                Имя
+                {t('Имя')}
                 <input value={form.full_name} onChange={(e) => setField('full_name', e.target.value)} required minLength={2} />
               </label>
               <label>
-                Телефон
+                {t('Телефон')}
                 <input value={form.phone} onChange={(e) => setField('phone', e.target.value)} required minLength={6} />
               </label>
             </>
           )}
           <label>
-            Почта
+            {t('Почта')}
             <input type="email" value={form.email} onChange={(e) => setField('email', e.target.value)} required />
           </label>
           <label>
-            Пароль
+            {t('Пароль')}
             <input type="password" value={form.password} onChange={(e) => setField('password', e.target.value)} required minLength={6} />
           </label>
           {isRegister && restaurant && <RestaurantFields value={restaurant} onChange={setRestaurant} />}
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error">{t(error)}</p>}
           <button className="action" type="submit" disabled={busy}>
-            {busy ? 'Секунду…' : isRegister ? 'Создать аккаунт' : 'Войти'}
+            {busy ? t('Секунду…') : isRegister ? t('Создать аккаунт') : t('Войти')}
           </button>
         </form>
         {isRegister ? (
-          <p className="switch">Уже есть аккаунт? <Link to="/login" state={state}>Войти</Link></p>
+          <p className="switch">{t('Уже есть аккаунт?')} <Link to="/login" state={state}>{t('Войти')}</Link></p>
         ) : (
-          <p className="switch">Первый раз? <Link to="/register" state={state}>Регистрация</Link></p>
+          <p className="switch">{t('Первый раз?')} <Link to="/register" state={state}>{t('Регистрация')}</Link></p>
         )}
         {!isRegister && (
           <div className="staff">
-            <p>Персонал, пароль food-crm-demo</p>
+            <p>{t('Персонал, пароль food-crm-demo')}</p>
             {[
               ['admin@example.com', 'Стол'],
               ['kitchen@example.com', 'Кухня'],
@@ -184,7 +193,7 @@ function Gate({ mode }) {
             ].map(([email, label]) => (
               <button key={email} type="button" onClick={() => setField('email', email)}>
                 <span>{email}</span>
-                <span>{label}</span>
+                <span>{t(label)}</span>
               </button>
             ))}
           </div>
@@ -195,6 +204,7 @@ function Gate({ mode }) {
 }
 
 function Shell({ children }) {
+  const { t } = useLanguage()
   const { user, exit } = useAuth()
   const navigate = useNavigate()
   const client = user?.role === 'client'
@@ -206,19 +216,20 @@ function Shell({ children }) {
         <nav>
           {client ? (
             <>
-              <NavLink to="/menu" end>Рестораны</NavLink>
-              <NavLink to="/cart">Корзина</NavLink>
-              <NavLink to="/orders">Заказы</NavLink>
+              <NavLink to="/menu" end>{t('Рестораны')}</NavLink>
+              <NavLink to="/cart">{t('Корзина')}</NavLink>
+              <NavLink to="/orders">{t('Заказы')}</NavLink>
             </>
           ) : user ? (
             <>
-              <span className="role-chip">{ROLE_LABEL[user.role]}</span>
-              {user.role === 'restaurant' && <><NavLink to="/kitchen">Заказы</NavLink><NavLink to="/restaurant">Профиль и меню</NavLink></>}
+              <span className="role-chip">{t(ROLE_LABEL[user.role])}</span>
+              {user.role === 'restaurant' && <><NavLink to="/kitchen">{t('Заказы')}</NavLink><NavLink to="/restaurant">{t('Профиль и меню')}</NavLink></>}
             </>
           ) : (
-            <><NavLink to="/login">Войти</NavLink><NavLink to="/register">Регистрация</NavLink></>
+            <><NavLink to="/login">{t('Войти')}</NavLink><NavLink to="/register">{t('Регистрация')}</NavLink></>
           )}
         </nav>
+        <LanguageSelect />
         {user && <div className="who">
           <span>{user.full_name}</span>
           <button
@@ -228,7 +239,7 @@ function Shell({ children }) {
               navigate('/login')
             }}
           >
-            Выйти
+            {t('Выйти')}
           </button>
         </div>}
       </header>
@@ -237,7 +248,11 @@ function Shell({ children }) {
   )
 }
 
-function Slip({ cart, onQty, onCheckout }) {
+function Slip({ cart, onQty, onCheckout, searchable = false }) {
+  const { t, food, tenge } = useLanguage()
+  const [query, setQuery] = useState('')
+  const terms = searchTerms(query)
+  const visible = cart.items.filter((item) => matchesFood(terms, item.name, item.special))
   const [address, setAddress] = useState('')
   const [comment, setComment] = useState('')
   const [error, setError] = useState('')
@@ -258,70 +273,129 @@ function Slip({ cart, onQty, onCheckout }) {
   return (
     <aside className="slip">
       <header>
-        <p>Чек</p>
-        <strong>{cart.count ? `${cart.count} поз.` : 'пусто'}</strong>
+        <p>{t('Чек')}</p>
+        <strong>{cart.count ? t('{count} поз.', { count: cart.count }) : t('пусто')}</strong>
       </header>
+      {searchable && cart.items.length > 0 && (
+        <FoodSearch value={query} onChange={setQuery} label="Поиск в корзине" placeholder="Название блюда" />
+      )}
       {cart.items.length === 0 ? (
-        <p className="empty">Добавьте блюдо — оно встанет в этот чек.</p>
+        <p className="empty">{t('Добавьте блюдо — оно встанет в этот чек.')}</p>
+      ) : !visible.length ? (
+        <p className="empty" role="status">{t('Ничего не найдено. Попробуйте другой запрос.')}</p>
       ) : (
         <ul>
-          {cart.items.map((item) => (
+          {visible.map((item) => (
             <li key={item.id}>
               <div>
-                <b>{item.name}</b>
+                <b>{food(item.name)}</b>
                 <span>{tenge(item.line_total)}</span>
               </div>
-              {item.special && <small className="line-special">{item.special}</small>}
+              {item.special && <small className="line-special">{food(item.special)}</small>}
               <div className="qty">
-                <button type="button" onClick={() => onQty(item.id, item.quantity - 1)} aria-label="Меньше">−</button>
+                <button type="button" onClick={() => onQty(item.id, item.quantity - 1)} aria-label={t('Меньше')}>−</button>
                 <span>{item.quantity}</span>
-                <button type="button" onClick={() => onQty(item.id, item.quantity + 1)} aria-label="Больше">+</button>
+                <button type="button" onClick={() => onQty(item.id, item.quantity + 1)} aria-label={t('Больше')}>+</button>
               </div>
             </li>
           ))}
         </ul>
       )}
-      <p className="slip-total"><span>К оплате</span><b>{tenge(cart.total)}</b></p>
+      <p className="slip-total"><span>{terms.length ? t('К оплате за весь заказ') : t('К оплате')}</span><b>{tenge(cart.total)}</b></p>
       {cart.split_enabled && cart.items.length > 0 && <SplitBill total={cart.total} />}
       <form onSubmit={submit}>
         <label>
-          Адрес
-          <input value={address} onChange={(e) => setAddress(e.target.value)} minLength={8} required placeholder="Улица, дом, квартира" />
+          {t('Адрес')}
+          <input value={address} onChange={(e) => setAddress(e.target.value)} minLength={8} required placeholder={t('Улица, дом, квартира')} />
         </label>
         <label>
-          Комментарий
-          <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Домофон, без лука" />
+          {t('Комментарий')}
+          <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t('Домофон, без лука')} />
         </label>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{t(error)}</p>}
         <button className="action" type="submit" disabled={busy || cart.items.length === 0}>
-          {busy ? 'Отправляем…' : 'Отправить на кухню'}
+          {busy ? t('Отправляем…') : t('Отправить на кухню')}
         </button>
       </form>
     </aside>
   )
 }
 
+function useMenuQuery() {
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') || ''
+  function setQuery(value) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous)
+      if (value) next.set('q', value)
+      else next.delete('q')
+      return next
+    }, { replace: true })
+  }
+  return [query, setQuery]
+}
+
 function Catalog() {
+  const { t, food } = useLanguage()
   const [restaurants, setRestaurants] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
     api('/api/restaurants').then(setRestaurants).catch((err) => setError(err.message))
   }, [])
 
+  const [query, setQuery] = useMenuQuery()
+  const [dishes, setDishes] = useState(null)
+  const [searchError, setSearchError] = useState('')
+  const terms = searchTerms(query)
+  const searching = terms.length > 0
+
+  useEffect(() => {
+    if (!searching || dishes) return
+    const controller = new AbortController()
+    setSearchError('')
+    api('/api/menu/catalog', { signal: controller.signal })
+      .then(setDishes)
+      .catch((err) => { if (!controller.signal.aborted) setSearchError(err.message) })
+    return () => controller.abort()
+  }, [searching, dishes])
+
+  const matches = new Map()
+  if (searching) {
+    for (const dish of dishes || []) {
+      if (!matchesDish(terms, dish)) continue
+      if (!matches.has(dish.restaurant_id)) matches.set(dish.restaurant_id, [])
+      matches.get(dish.restaurant_id).push(dish)
+    }
+  }
+  const visible = restaurants?.filter((item) => matchesFood(terms, item.name) || matches.has(item.id))
+
   return (
     <Shell>
       <section className="restaurant-tools">
-        <div className="section-head"><h1>Рестораны</h1></div>
-        {error && <p className="error">{error}</p>}
-        {!error && (restaurants ? !restaurants.length && <p>Пока нет ресторанов.</p> : <p>Загрузка ресторанов…</p>)}
+        <div className="section-head"><h1>{t('Рестораны')}</h1></div>
+        <FoodSearch value={query} onChange={setQuery} label="Поиск по блюдам и ресторанам" placeholder="Название блюда или ресторана" />
+        {error && <p className="error" role="alert">{t(error)}</p>}
+        {searching && searchError && <p className="error" role="alert">{t(searchError)}</p>}
+        <div role="status">
+          {!error && !restaurants && t('Загрузка ресторанов…')}
+          {restaurants && !restaurants.length && t('Пока нет ресторанов.')}
+          {searching && restaurants?.length > 0 && !searchError && (dishes
+            ? !visible.length && t('Ничего не найдено. Попробуйте другой запрос.')
+            : t('Загрузка блюд…'))}
+        </div>
         <div className="restaurant-panels">
-          {restaurants?.map((item) => (
-            <Link key={item.id} className="slip restaurant-card" to={`/menu/${item.id}`}>
-              {item.logo && <img src={item.logo} alt="" />}
-              <h2>{item.name}</h2><p>{item.description}</p>
-              <p>{item.address} · {item.opening_hours}</p>
-            </Link>
-          ))}
+          {visible?.map((item) => {
+            const found = matches.get(item.id)
+            const dishQuery = found ? `?${new URLSearchParams({ q: query.trim() })}` : ''
+            return (
+              <Link key={item.id} className="slip restaurant-card" to={`/menu/${item.id}${dishQuery}`}>
+                {item.logo && <img src={item.logo} alt="" />}
+                <h2>{food(item.name)}</h2><p>{food(item.description)}</p>
+                {found && <p className="dish-matches">{t('Блюд найдено: {count}', { count: found.length })} · {found.slice(0, 3).map((dish) => food(dish.name)).join(', ')}</p>}
+                <p>{food(item.address)} · {food(item.opening_hours)}</p>
+              </Link>
+            )
+          })}
         </div>
       </section>
     </Shell>
@@ -329,6 +403,7 @@ function Catalog() {
 }
 
 function MenuPage({ cartOnly = false }) {
+  const { language, t, food, tenge } = useLanguage()
   const { restaurantId } = useParams()
   const { user } = useAuth()
   const [restaurant, setRestaurant] = useState(null)
@@ -336,6 +411,7 @@ function MenuPage({ cartOnly = false }) {
   const [menu, setMenu] = useState([])
   const [cart, setCart] = useState({ items: [], total: 0, count: 0 })
   const [category, setCategory] = useState(null)
+  const [query, setQuery] = useMenuQuery()
   const [wheelOpen, setWheelOpen] = useState(false)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
@@ -367,16 +443,19 @@ function MenuPage({ cartOnly = false }) {
   }, [daily?.special_until])
 
   function showCategory(name) {
+    setQuery('')
     setCategory(name)
     document.getElementById('menu-categories')?.focus()
   }
 
-  const categories = [null, ...[...new Set(menu.map((item) => item.category))].sort((a, b) => a.localeCompare(b, 'ru'))]
-  const visible = menu.filter((item) => category === null || item.category === category)
+  const categories = [null, ...[...new Set(menu.map((item) => item.category))].sort((a, b) => food(a).localeCompare(food(b), language))]
+  const terms = searchTerms(query)
+  const visible = menu.filter((item) => (category === null || item.category === category) && matchesDish(terms, item))
+  const loginState = { restaurantId, query }
   const inCart = Object.fromEntries(cart.items.map((item) => [item.menu_item_id, item.quantity]))
 
   async function add(id) {
-    if (!user) { navigate('/login', { state: { restaurantId } }); return }
+    if (!user) { navigate('/login', { state: loginState }); return }
     setError('')
     try {
       setCart(await api('/api/cart', { method: 'POST', body: JSON.stringify({ menu_item_id: id, quantity: 1 }) }))
@@ -396,7 +475,7 @@ function MenuPage({ cartOnly = false }) {
   }
 
   async function addSet(ids) {
-    if (!user) { navigate('/login', { state: { restaurantId } }); return false }
+    if (!user) { navigate('/login', { state: loginState }); return false }
     setError('')
     try {
       setCart(await api('/api/cart/set', { method: 'POST', body: JSON.stringify({ menu_item_ids: ids }) }))
@@ -417,43 +496,62 @@ function MenuPage({ cartOnly = false }) {
     }
   }
 
+  if (cartOnly) {
+    return (
+      <Shell>
+        <section className="board narrow cart-page">
+          <div className="section-head"><h1>{t('Корзина')}</h1></div>
+          {error && <p className="error" role="alert">{t(error)}</p>}
+          <Slip searchable cart={cart} onQty={setQty} onCheckout={checkout} />
+        </section>
+      </Shell>
+    )
+  }
+
   return (
     <Shell>
       <div className="shop">
         <section>
           <div className="section-head">
-            <h1>{cartOnly ? 'Корзина' : restaurant?.name || 'Меню ресторана'}</h1>
-            {restaurant && <p>{restaurant.address} · {restaurant.opening_hours}</p>}
-            {!cartOnly && <button type="button" className="wheel-open" onClick={() => setWheelOpen(true)} disabled={menu.length === 0}>
-              Не можете выбрать? Колесо фортуны
-            </button>}
+            <h1>{food(restaurant?.name) || t('Меню ресторана')}</h1>
+            {restaurant && <p>{food(restaurant.address)} · {food(restaurant.opening_hours)}</p>}
+            <button type="button" className="wheel-open" onClick={() => setWheelOpen(true)} disabled={menu.length === 0}>
+              {t('Не можете выбрать? Колесо фортуны')}
+            </button>
           </div>
-          {!cartOnly && daily && <DailyChallenge dish={daily} count={inCart[daily.id] || 0} guest={!user} onAdd={add} />}
-          {!cartOnly && restaurant?.features.quiz_enabled && <FoodQuiz menu={menu} onChoose={showCategory} />}
-          {!cartOnly && <MysteryMeal menu={menu} onAdd={addSet} />}
-          {!user && restaurant?.features.split_enabled && menu.length >= 2 && (
-            <a className="split-jump" href="#split-example">Разделить пример чека</a>
-          )}
-          {!cartOnly && <div className="cats" id="menu-categories" tabIndex={-1} aria-label="Категории меню">
+          <FoodSearch value={query} onChange={setQuery} />
+          <div hidden={terms.length > 0}>
+            {daily && <DailyChallenge dish={daily} count={inCart[daily.id] || 0} guest={!user} onAdd={add} />}
+            {restaurant?.features.quiz_enabled && <FoodQuiz menu={menu} onChoose={showCategory} />}
+            <MysteryMeal menu={menu} onAdd={addSet} />
+            {!user && restaurant?.features.split_enabled && menu.length >= 2 && (
+              <a className="split-jump" href="#split-example">{t('Разделить пример чека')}</a>
+            )}
+          </div>
+          <div className="cats" id="menu-categories" tabIndex={-1} aria-label={t('Категории меню')}>
             {categories.map((name) => (
               <button key={name ?? ''} type="button" aria-pressed={name === category} className={name === category ? 'on' : ''} onClick={() => setCategory(name)}>
-                {name ?? 'Все'}
+                {name === null ? t('Все') : food(name)}
               </button>
             ))}
-          </div>}
-          {error && <p className="error" role="alert">{error}</p>}
+          </div>
+          {error && <p className="error" role="alert">{t(error)}</p>}
+          {restaurant && !error && <p className="search-status" role="status">
+            {terms.length ? (visible.length ? t('Блюд найдено: {count}', { count: visible.length }) : t('Ничего не найдено. Попробуйте другой запрос.'))
+              : !menu.length && t('В меню пока нет блюд.')}
+          </p>}
           <ul className="dishes">
             {visible.map((dish) => (
               <li key={dish.id}>
                 {dish.image ? <img className="dish-photo" src={dish.image} alt="" /> : <i className={`swatch ${dish.tone}`} />}
                 <div>
-                  <b>{dish.name}</b>
-                  <span>{dish.description}</span>
-                  {dish.special && <span className="line-special">Сегодня · {dish.special}</span>}
+                  <b>{food(dish.name)}</b>
+                  <span>{food(dish.description)}</span>
+                  {dish.special && <span className="line-special">{t('Сегодня')} · {food(dish.special)}</span>}
                 </div>
                 <strong>{tenge(dish.price)}</strong>
                 <button type="button" onClick={() => add(dish.id)}>
-                  {inCart[dish.id] ? `В чеке ${inCart[dish.id]}` : 'В чек'}
+                  {inCart[dish.id] ? t('В чеке {count}', { count: inCart[dish.id] }) : t('В чек')}
                 </button>
               </li>
             ))}
@@ -461,11 +559,11 @@ function MenuPage({ cartOnly = false }) {
         </section>
         {!user && restaurant?.features.split_enabled && menu.length >= 2 && (
           <aside className="slip split-example" id="split-example" tabIndex={-1}>
-            <header><p>Пример чека</p></header>
+            <header><p>{t('Пример чека')}</p></header>
             <ul>{menu.slice(0, 2).map((dish) => (
-              <li key={dish.id}><div><b>{dish.name}</b><span>{tenge(dish.price)}</span></div></li>
+              <li key={dish.id}><div><b>{food(dish.name)}</b><span>{tenge(dish.price)}</span></div></li>
             ))}</ul>
-            <p className="slip-total"><span>Итого</span><b>{tenge(menu[0].price + menu[1].price)}</b></p>
+            <p className="slip-total"><span>{t('Итого')}</span><b>{tenge(menu[0].price + menu[1].price)}</b></p>
             <SplitBill total={menu[0].price + menu[1].price} />
           </aside>
         )}
@@ -479,18 +577,21 @@ function MenuPage({ cartOnly = false }) {
 }
 
 function Tracker({ status }) {
-  if (status === 'cancelled') return <p className="cancelled">Заказ отменён</p>
+  const { t } = useLanguage()
+  if (status === 'cancelled') return <p className="cancelled">{t('Заказ отменён')}</p>
   const current = STEPS.findIndex(([key]) => key === status)
   return (
     <ol className="tracker">
       {STEPS.map(([key, label], index) => (
-        <li key={key} className={index < current ? 'done' : index === current ? 'now' : ''}>{label}</li>
+        <li key={key} className={index < current ? 'done' : index === current ? 'now' : ''}>{t(label)}</li>
       ))}
     </ol>
   )
 }
 
 function OrdersPage() {
+  const { t, tenge, when } = useLanguage()
+  const [query, setQuery] = useState('')
   const [orders, setOrders] = useState(null)
   const [error, setError] = useState('')
 
@@ -498,27 +599,33 @@ function OrdersPage() {
     api('/api/orders/mine').then(setOrders).catch((err) => setError(err.message))
   }, [])
 
+  const terms = searchTerms(query)
+  const visibleOrders = orders?.filter((order) => matchesOrder(terms, order))
+
   return (
     <Shell>
       <section className="board">
         <div className="section-head">
-          <h1>Ваши заказы</h1>
-          <p>Статус обновляет кухня и курьер. Откройте номер, чтобы видеть путь чека.</p>
+          <h1>{t('Ваши заказы')}</h1>
+          <p>{t('Статус обновляет кухня и курьер. Откройте номер, чтобы видеть путь чека.')}</p>
         </div>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{t(error)}</p>}
+        {orders?.length > 0 && <FoodSearch value={query} onChange={setQuery} label="Найти заказ по блюду" placeholder="Название блюда" />}
         <div className="frame">
           {orders === null ? (
-            <p className="empty">Сверяем заказы…</p>
+            <p className="empty">{t('Сверяем заказы…')}</p>
           ) : orders.length === 0 ? (
-            <p className="empty">Заказов ещё нет. Соберите чек в меню.</p>
+            <p className="empty">{t('Заказов ещё нет. Соберите чек в меню.')}</p>
+          ) : !visibleOrders.length ? (
+            <p className="empty" role="status">{t('Ничего не найдено. Попробуйте другой запрос.')}</p>
           ) : (
             <ul className="order-list">
-              {orders.map((order) => (
+              {visibleOrders.map((order) => (
                 <li key={order.id}>
                   <Link to={`/orders/${order.id}`}>
                     <b>{order.number}</b>
                     <span>{when(order.created_at)}</span>
-                    <em className={`st st-${order.status}`}>{order.status_label}</em>
+                    <em className={`st st-${order.status}`}>{t(order.status_label)}</em>
                     <strong>{tenge(order.total)}</strong>
                   </Link>
                 </li>
@@ -532,6 +639,7 @@ function OrdersPage() {
 }
 
 function OrderPage() {
+  const { t, food, tenge, when } = useLanguage()
   const { id } = useParams()
   const [order, setOrder] = useState(null)
   const [error, setError] = useState('')
@@ -557,31 +665,31 @@ function OrderPage() {
   return (
     <Shell>
       <section className="board narrow">
-        <Link className="back" to="/orders">Все заказы</Link>
-        {error && <p className="error">{error}</p>}
+        <Link className="back" to="/orders">{t('Все заказы')}</Link>
+        {error && <p className="error">{t(error)}</p>}
         {!order ? (
-          <p className="empty">Ищем чек…</p>
+          <p className="empty">{t('Ищем чек…')}</p>
         ) : (
           <article className="ticket">
             <header>
               <div>
-                <p>Заказ</p>
+                <p>{t('Заказ')}</p>
                 <h1>{order.number}</h1>
               </div>
-              <em className={`st st-${order.status}`}>{order.status_label}</em>
+              <em className={`st st-${order.status}`}>{t(order.status_label)}</em>
             </header>
             <Tracker status={order.status} />
             <p className="meta">{when(order.created_at)} · {order.address}</p>
-            {order.comment && <p className="meta">Комментарий: {order.comment}</p>}
+            {order.comment && <p className="meta">{t('Комментарий')}: {order.comment}</p>}
             <ul>
               {order.items.map((item) => (
                 <li key={item.name}>
-                  <span>{item.name} × {item.quantity}{item.special && <small className="line-special">{item.special}</small>}</span>
+                  <span>{food(item.name)} × {item.quantity}{item.special && <small className="line-special">{food(item.special)}</small>}</span>
                   <b>{tenge(item.line_total)}</b>
                 </li>
               ))}
             </ul>
-            <p className="slip-total"><span>Итого</span><b>{tenge(order.total)}</b></p>
+            <p className="slip-total"><span>{t('Итого')}</span><b>{tenge(order.total)}</b></p>
           </article>
         )}
       </section>
@@ -616,7 +724,9 @@ const DESK = {
 }
 
 function WorkPage({ role }) {
+  const { t, food, tenge } = useLanguage()
   const copy = DESK[role]
+  const [query, setQuery] = useState('')
   const [orders, setOrders] = useState(null)
   const [error, setError] = useState('')
   const [drafts, setDrafts] = useState({})
@@ -647,22 +757,28 @@ function WorkPage({ role }) {
 
   const open = (orders || []).filter((order) => order.status !== 'delivered' && order.status !== 'cancelled')
 
+  const terms = searchTerms(query)
+  const visibleOrders = orders?.filter((order) => matchesOrder(terms, order))
+
   return (
     <Shell>
       <section className="board">
         <div className="section-head">
-          <h1>{copy.title}</h1>
-          <p>{copy.lead} Сейчас в работе {open.length}.</p>
+          <h1>{t(copy.title)}</h1>
+          <p>{t(copy.lead)} {t('Сейчас в работе {count}.', { count: open.length })}</p>
         </div>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{t(error)}</p>}
+        {orders?.length > 0 && <FoodSearch value={query} onChange={setQuery} label="Найти заказ по блюду" placeholder="Название блюда" />}
         <div className="frame">
           {orders === null ? (
-            <p className="empty">Смотрим очередь…</p>
+            <p className="empty">{t('Смотрим очередь…')}</p>
           ) : orders.length === 0 ? (
-            <p className="empty">Пока тихо. Новых заказов нет.</p>
+            <p className="empty">{t('Пока тихо. Новых заказов нет.')}</p>
+          ) : !visibleOrders.length ? (
+            <p className="empty" role="status">{t('Ничего не найдено. Попробуйте другой запрос.')}</p>
           ) : (
             <ul className="queue">
-              {orders.map((order) => {
+              {visibleOrders.map((order) => {
                 const next = NEXT[role]?.[order.status]
                 return (
                   <li key={order.id}>
@@ -670,15 +786,15 @@ function WorkPage({ role }) {
                       <b>{order.number}</b>
                       <span>{order.customer_name} · {order.customer_phone}</span>
                       <span>{order.address}</span>
-                      <span>{order.items.map((item) => `${item.name}${item.special ? ` (${item.special})` : ''} × ${item.quantity}`).join(', ')}</span>
+                      <span>{order.items.map((item) => `${food(item.name)}${item.special ? ` (${food(item.special)})` : ''} × ${item.quantity}`).join(', ')}</span>
                     </div>
-                    <em className={`st st-${order.status}`}>{order.status_label}</em>
+                    <em className={`st st-${order.status}`}>{t(order.status_label)}</em>
                     <strong>{tenge(order.total)}</strong>
                     {next && (
-                      <button type="button" className="action" onClick={() => move(order.id, next[0])}>{next[1]}</button>
+                      <button type="button" className="action" onClick={() => move(order.id, next[0])}>{t(next[1])}</button>
                     )}
                     {role === 'restaurant' && order.status === 'placed' && (
-                      <button type="button" className="quiet" onClick={() => move(order.id, 'cancelled')}>Отменить</button>
+                      <button type="button" className="quiet" onClick={() => move(order.id, 'cancelled')}>{t('Отменить')}</button>
                     )}
                     {role === 'admin' && order.status !== 'delivered' && order.status !== 'cancelled' && (
                       <form
@@ -693,11 +809,11 @@ function WorkPage({ role }) {
                           onChange={(event) => setDrafts((prev) => ({ ...prev, [order.id]: event.target.value }))}
                         >
                           {STEPS.map(([key, label]) => (
-                            <option key={key} value={key}>{label}</option>
+                            <option key={key} value={key}>{t(label)}</option>
                           ))}
-                          <option value="cancelled">Отменён</option>
+                          <option value="cancelled">{t('Отменён')}</option>
                         </select>
-                        <button type="submit">Записать</button>
+                        <button type="submit">{t('Записать')}</button>
                       </form>
                     )}
                   </li>
@@ -712,9 +828,10 @@ function WorkPage({ role }) {
 }
 
 function RestaurantMenuRoute() {
+  const { t } = useLanguage()
   const { restaurantId } = useParams()
   const { user, ready } = useAuth()
-  if (!ready) return <p className="wait">Загрузка меню…</p>
+  if (!ready) return <p className="wait">{t('Загрузка меню…')}</p>
   if (user && user.role !== 'client') return <Navigate to={ROLE_HOME[user.role]} replace />
   return <MenuPage key={restaurantId} />
 }

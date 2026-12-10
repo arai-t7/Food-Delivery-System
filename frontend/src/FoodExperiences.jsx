@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { tenge } from './api'
+import { useLanguage } from './i18n'
 
 const questions = [
   {
@@ -48,6 +48,7 @@ function recommend(menu, answers) {
 }
 
 export function FoodQuiz({ menu, onChoose }) {
+  const { t, food, tenge } = useLanguage()
   const [answers, setAnswers] = useState([])
   const index = answers.length
   const question = questions[index]
@@ -56,24 +57,24 @@ export function FoodQuiz({ menu, onChoose }) {
 
   return (
     <details className="slip food-quiz">
-      <summary>Что мне заказать? <span>Тест из трёх вопросов</span></summary>
+      <summary>{t('Что мне заказать?')} <span>{t('Тест из трёх вопросов')}</span></summary>
       <div className="quiz-body" aria-live="polite">
         {question ? <>
-          <p className="quiz-step">Вопрос {index + 1} из {questions.length}</p>
-          <h2>{question.title}</h2>
+          <p className="quiz-step">{t('Вопрос {current} из {total}', { current: index + 1, total: questions.length })}</p>
+          <h2>{t(question.title)}</h2>
           <div className="quiz-options">
             {question.options.map(([label], answer) => (
-              <button key={label} type="button" onClick={() => setAnswers([...answers, answer])}>{label}</button>
+              <button key={label} type="button" onClick={() => setAnswers([...answers, answer])}>{t(label)}</button>
             ))}
           </div>
-          {index > 0 && <button className="text-action" type="button" onClick={() => setAnswers(answers.slice(0, -1))}>Назад</button>}
+          {index > 0 && <button className="text-action" type="button" onClick={() => setAnswers(answers.slice(0, -1))}>{t('Назад')}</button>}
         </> : match && <>
-          <p className="quiz-step">Ваша категория</p>
-          <h2>{match.category}</h2>
-          <p>Попробуйте «{match.name}» за {tenge(match.price)}.</p>
+          <p className="quiz-step">{t('Ваша категория')}</p>
+          <h2>{food(match.category)}</h2>
+          <p>{t('Попробуйте «{name}» за {price}.', { name: food(match.name), price: tenge(match.price) })}</p>
           <div className="quiz-actions">
-            <button className="action" type="button" onClick={() => onChoose(match.category)}>Показать блюда</button>
-            <button className="text-action" type="button" onClick={() => setAnswers([])}>Пройти ещё раз</button>
+            <button className="action" type="button" onClick={() => onChoose(match.category)}>{t('Показать блюда')}</button>
+            <button className="text-action" type="button" onClick={() => setAnswers([])}>{t('Пройти ещё раз')}</button>
           </div>
         </>}
       </div>
@@ -82,6 +83,7 @@ export function FoodQuiz({ menu, onChoose }) {
 }
 
 export function DailyChallenge({ dish, count, onAdd, guest }) {
+  const { t, food, tenge } = useLanguage()
   const [busy, setBusy] = useState(false)
   if (!dish) return null
   async function add() {
@@ -91,15 +93,15 @@ export function DailyChallenge({ dish, count, onAdd, guest }) {
   return (
     <section className="daily-offer" aria-labelledby="daily-title">
       <div>
-        <p>Блюдо дня</p>
-        <h2 id="daily-title">{dish.name}</h2>
-        <span>{dish.special}</span>
+        <p>{t('Блюдо дня')}</p>
+        <h2 id="daily-title">{food(dish.name)}</h2>
+        <span>{food(dish.special)}</span>
       </div>
       <div className="daily-order">
         <strong>{tenge(dish.price)}</strong>
-        {dish.price !== dish.base_price && <small>Обычно {tenge(dish.base_price)}</small>}
+        {dish.price !== dish.base_price && <small>{t('Обычно {price}', { price: tenge(dish.base_price) })}</small>}
         <button className="action" type="button" disabled={busy || count >= 20} onClick={add}>
-          {guest ? 'Войти и заказать' : count ? `В чеке ${count} · ещё одну` : 'Добавить в чек'}
+          {guest ? t('Войти и заказать') : count ? t('В чеке {count} · ещё одну', { count }) : t('Добавить в чек')}
         </button>
       </div>
     </section>
